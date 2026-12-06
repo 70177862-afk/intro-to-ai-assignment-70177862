@@ -1,0 +1,176 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,left=14.5mm,right=14.5mm,top=13.5mm,bottom=16.5mm]{geometry}
+\setlength{\columnsep}{6mm}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{microtype}
+
+\captionsetup{font=footnotesize,labelfont=bf,skip=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.2pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\section}{\normalfont\fontsize{10.5}{12.5}\selectfont\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\fontsize{9.8}{11.5}\selectfont\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt plus 1.5pt minus 1pt}{2.5pt plus 0.5pt}
+\titlespacing*{\subsection}{0pt}{4.5pt plus 1pt minus 0.5pt}{1.5pt plus 0.5pt}
+
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\scshape\footnotesize The University of Lahore \textbullet\ Department of Intelligent Systems \textbullet\ AI-101 Introduction to Artificial Intelligence}\\[3pt]
+    {\Large\bfseries Task B2: Predicting Wine Critic Scores from Tasting Notes and Metadata}\\[4pt]
+    {\small Ahmad \quad|\quad Roll No.\ 70177862 \quad|\quad Section [SECTION]}\\[2pt]
+    {\scriptsize Repository: \texttt{https://github.com/[USERNAME]/AI101-ML-Assignment-70177862} \enspace|\enspace Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{3pt}\hrule\vspace{7pt}
+}]
+
+
+\section{Introduction}
+Wine critics award 100-point quality scores based on tasting notes, origin, producer, and bottle tier. Separating the predictive signal of natural-language tasting descriptions from metadata---while removing thousands of duplicate entries before splitting---is essential for honest evaluation. We compare a mean baseline against Ridge Regression, Linear SVR, and LightGBM across metadata-only, text-only, and combined features on the de-duplicated WineEnthusiast dataset: Combined Ridge achieved a test RMSE of 1.4900 points ($R^2 = 0.7684$), improving over Metadata-Only LightGBM by +0.2949 $R^2$.
+
+\section{Problem Statement}
+Given a wine review record $\mathbf{x} = (\mathbf{x}_{\text{meta}}, \mathbf{x}_{\text{text}})$ comprising bottle price, categorical metadata (\texttt{country}, \texttt{province}, \texttt{variety}, \texttt{winery}, \texttt{taster\_name}), and a free-text tasting note (\texttt{description}), learn a regression model $f:\mathbf{x}\mapsto y\in[80,100]$ predicting critic \texttt{points}. Success is evaluated using test MAE, RMSE, and $R^2$, alongside error breakdown across score bands (\texttt{80--84}, \texttt{85--89}, \texttt{90--94}, \texttt{95--100}).
+
+\section{Dataset Used}
+We use the WineEnthusiast dataset (\texttt{winemag-data-130k-v2.csv}, 129,971 raw reviews, Kaggle \texttt{zynicide/wine-reviews}, CC~BY-NC-SA~4.0)~\cite{thoutt2017,pedregosa2011}. Before splitting, we dropped \texttt{Unnamed: 0}, removed 9,983 exact full-row duplicates (leaving 119,988), and removed 33 remaining duplicate descriptions, yielding \textbf{119,955 unique reviews} (7.71\% removed). Price is missing in 8,388 cleaned rows (6.99\%) and heavily right-skewed (skew $=17.96$, max \$3,300); transforming to $\ln(\text{price})$ reduces skew to 0.60 and raises Pearson correlation with points from $r=0.4166$ to $r=0.6177$.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b2_stats} summarises dataset counts, text length, vocabulary, and splits. The US (50,448), France (20,351), and Italy (17,921) lead volume, while Austria (90.13) and Germany (89.90) lead mean scores; top varieties include Pinot Noir (12,277) and Chardonnay (10,867). Description length correlates positively with score ($r=0.5218$; mean 40.4 words). Figure~\ref{fig:b2_eda} visualises score distribution, $\ln(\text{price})$, top varieties, and length trends.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset statistics for Task B2 (after de-duplication).}
+\label{tab:b2_stats}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}Xr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (raw / de-duplicated) & 129,971 / 119,955 \\
+Features (meta num. / cat. / text) & 2 (with indicator) / 5 / 1 \\
+Target range / mean $\pm$ sd & 80--100 pts / $88.4423 \pm 3.0930$ \\
+Missing price / desc.\ words & 6.99\% / mean 40.42 (med.\ 40) \\
+Train unigrams / TF-IDF cap & 28,834 / 20,000 (1--2 grams) \\
+Train / val / test (80/10/10) & 95,964 / 11,995 / 11,996 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\columnwidth]{../../figures/fig1_eda_overview.png}
+\caption{EDA overview: (a) critic points distribution, (b) points vs.\ $\ln(\text{price})$, (c) top-10 varieties by mean score, and (d) note word count vs.\ points.}
+\label{fig:b2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We solve supervised regression comparing a mean baseline (\texttt{DummyRegressor}) against three learners: (1)~Ridge Regression, (2)~Linear SVR (\texttt{LinearSVR}), and (3)~LightGBM Regressor, evaluated across \texttt{Metadata-Only}, \texttt{Text-Only}, and \texttt{Combined} modalities. Inside \texttt{ColumnTransformer}, $\ln(\text{price})$ uses median imputation with an explicit missingness indicator and \texttt{StandardScaler}; categoricals use top-$N$ \texttt{OneHotEncoder} (30/40/40/50/25 categories for country/province/variety/winery/taster, grouping rare entries); and descriptions use 20k uni/bi-gram \texttt{TfidfVectorizer} (sublinear TF, $\text{min\_df}=3$).
+
+\subsection{Data Split Approach}
+After de-duplication, we split 80/10/10 (\texttt{random\_state=42}) into 95,964 training, 11,995 validation, and 11,996 test reviews. All imputers, scalers, encoders, and TF-IDF vocabularies were fitted strictly on the training set. Hyperparameters were selected by validation RMSE; the test set was evaluated once.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:b2_params} lists validation hyperparameter grids and selected values.
+
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter search ranges and validation selections (Combined).}
+\label{tab:b2_params}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected} \\
+\midrule
+Mean Baseline & Training target mean & $\hat{y}=88.44$ \\
+Ridge Regression & $\alpha\in\{1,3,10,30\}$ & $\alpha=1.0$ \\
+Linear SVR & $C\in\{0.1,0.5,1.0\}$, $\epsilon=0.1$ & $C=1.0$ \\
+LightGBM & $\text{trees}\in\{200,350\}$, $\text{lr}=0.1$, $\text{col}=0.2$ & 350 trees, $\text{leaves}=31$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b2_results} reports test-set MAE, RMSE, and $R^2$ across every model and every modality ablation (Dummy baseline: MAE $=2.5378$, RMSE $=3.0959$, $R^2 \approx 0.0000$). Figure~\ref{fig:b2_results} visualises Combined Ridge residuals (diagonal striping reflects discrete integer targets), MAE per points band, and ablation RMSE across models.
+
+\begin{table}[htbp]
+\centering
+\caption{Test-set results across all models and modality ablations ($N=11,996$).}
+\label{tab:b2_results}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Modality} & \textbf{Model} & \textbf{Test MAE} & \textbf{Test RMSE} & \textbf{Test $R^2$} \\
+\midrule
+Metadata & Ridge & 1.8477 & 2.3282 & 0.4345 \\
+Metadata & Linear SVR & 1.8448 & 2.3369 & 0.4302 \\
+Metadata & LightGBM & 1.7704 & 2.2464 & 0.4735 \\
+\midrule
+Text Only & Ridge & 1.3129 & 1.6702 & 0.7090 \\
+Text Only & Linear SVR & 1.3307 & 1.6947 & 0.7004 \\
+Text Only & LightGBM & 1.3543 & 1.7252 & 0.6895 \\
+\midrule
+Combined & \textbf{Ridge} & 1.1687 & \textbf{1.4900} & \textbf{0.7684} \\
+Combined & Linear SVR & 1.1802 & 1.5087 & 0.7625 \\
+Combined & LightGBM & \textbf{1.1682} & 1.4998 & 0.7653 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig2_results_overview.png}
+\caption{Test evaluation: (a) Combined Ridge residuals, (b) MAE across score bands (80--84, 85--89, 90--94, 95--100), and (c) ablation RMSE.}
+\label{fig:b2_results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Value of Tasting Notes Beyond Price \& Origin:} While LightGBM outperforms linear models on Metadata-Only (RMSE 2.2464, $R^2=0.4735$) via non-linear price--origin interactions, adding TF-IDF tasting notes cuts Ridge RMSE by \textbf{0.8382 points} ($2.3282\to1.4900$) and lifts $R^2$ from 0.4345 to \textbf{0.7684} (still +0.2949 $R^2$ over Metadata LightGBM). Text-Only alone (RMSE 1.6702, $R^2=0.7090$) already captures most critic sentiment.
+
+\textbf{Lexical Drivers (Ridge Coefficients):} Highest positive word coefficients push predicted scores up sharply: \emph{superb} (+8.62), \emph{gorgeous} (+8.35), \emph{beautiful} (+7.81), \emph{delicious} (+7.52), \emph{complex} (+7.17), \emph{years} (+6.93), \emph{brilliant} (+6.39), and \emph{stunning} (+6.38). Strongest negative drivers penalise defects or flatness: \emph{lacks} ($-5.94$), \emph{weird} ($-5.11$), \emph{odd} ($-5.11$), \emph{volatile} ($-5.01$), \emph{strange} ($-4.64$), \emph{disappointing} ($-4.56$), \emph{sour} ($-4.53$), and \emph{thin} ($-4.47$).
+
+\textbf{Extremes \& Regression to the Mean:} Error is lowest in dense middle bands (\texttt{85--89}: $n=6,242$, MAE $=1.0387$; \texttt{90--94}: MAE $=1.2327$) but climbs steeply at both tails: \texttt{80--84} reaches MAE $=1.4726$ (extreme \texttt{80--82}, $n=304$: MAE $=1.7778$, bias $-1.4618$), while \texttt{95--100} ($n=236$, 1.97\%) reaches MAE $=1.8980$ (RMSE $=2.3519$, bias $+1.5504$). Under squared-error $L_2$ training, Ridge shrinks uncertain predictions toward the sample mean (88.44), systematically over-predicting 80--82 bottles and under-predicting rare 95+ bottles (\emph{regression to the mean}).
+
+\textbf{Impact of Skipping De-duplication:} On a controlled 80/10/10 split of the raw 129,971 file without de-duplication, \textbf{1,576 of 12,998 test reviews (12.12\%)} appeared verbatim in training, artificially dropping Ridge Combined RMSE from 1.4900 to 1.4557 ($R^2: 0.7684\to0.7759$). Limitations include sparse text-length/lexicon overlap in rare 95+ wines and missing vintage year as an explicit feature.
+
+\section{Conclusion}
+Combining 20k uni/bi-gram TF-IDF features with $\ln(\text{price})$ and top-$N$ metadata enabled Ridge Regression to reach 1.4900 RMSE ($R^2=0.7684$) on de-duplicated WineEnthusiast reviews, proving tasting notes contribute far more predictive signal than price and origin alone. Pre-split de-duplication removed 10,016 duplicates that otherwise leaked 12.12\% of test samples. Future work should explore ordinal/quantile losses to mitigate regression to the mean on extreme 95+ wines.
+
+\section*{AI Use Disclosure}
+I used Antigravity (powered by Google Gemini) for writing boilerplate code, plotting scripts, and report drafting. The following parts were generated or substantially assisted by AI: notebook code cells in \texttt{B2\_notebook.ipynb} and LaTeX report drafting/formatting. I verified this content by executing the notebook top-to-bottom on the real WineEnthusiast dataset and checking every number and plot against the saved outputs. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{thoutt2017} Z.~Thoutt, ``Wine Reviews (\texttt{winemag-data-130k-v2.csv}),'' Kaggle, 2017. \url{https://www.kaggle.com/datasets/zynicide/wine-reviews}
+\bibitem{pedregosa2011} F.~Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
