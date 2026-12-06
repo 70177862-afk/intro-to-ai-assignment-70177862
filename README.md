@@ -7,7 +7,7 @@
 | **Section** | `[SECTION]` |
 | **Course** | AI-101 Introduction to Artificial Intelligence (Fall 2026) |
 | **Instructor** | Dr. Muhammad Awais, AI Architect, Department of Intelligent Systems, The University of Lahore |
-| **Repository** | `https://github.com/[USERNAME]/AI101-ML-Assignment-70177862` |
+| **Repository** https://github.com/70177862-afk/intro-to-ai-assignment-70177862
 | **Graded Tasks (1 per Pool)** | `[I WILL CHOOSE: A?, B?, C?]` |
 | **Bonus Attempt (Other 6 Tasks)** | Yes — All 9 tasks (`A1`–`C3`) attempted for the all-nine-tasks bonus |
 
