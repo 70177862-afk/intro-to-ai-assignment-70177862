@@ -1,0 +1,187 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,left=14.5mm,right=14.5mm,top=13.5mm,bottom=16.5mm]{geometry}
+\setlength{\columnsep}{6mm}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{microtype}
+
+\captionsetup{font=footnotesize,labelfont=bf,skip=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.4pt}
+\setlength{\textfloatsep}{5pt plus 1.5pt minus 1.5pt}
+\setlength{\intextsep}{5pt plus 1.5pt minus 1.5pt}
+\setlength{\dbltextfloatsep}{5pt plus 1.5pt minus 1.5pt}
+\renewcommand{\arraystretch}{1.10}
+
+\titleformat{\section}{\normalfont\fontsize{10.5}{12.5}\selectfont\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\fontsize{9.8}{11.5}\selectfont\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{5.5pt plus 1.5pt minus 1pt}{2pt plus 0.5pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 0.5pt}{1.5pt plus 0.5pt}
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\scshape\footnotesize The University of Lahore \textbullet\ Department of Intelligent Systems \textbullet\ AI-101 Introduction to Artificial Intelligence}\\[3pt]
+    {\Large\bfseries Task C2: Abstractive Summarisation of BBC News Articles (XSum)}\\[4pt]
+    {\small Ahmad \quad|\quad Roll No.\ 70177862 \quad|\quad Section [SECTION]}\\[2pt]
+    {\scriptsize Repository: \texttt{https://github.com/[USERNAME]/AI101-ML-Assignment-70177862} \enspace|\enspace Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{3pt}\hrule\vspace{7pt}
+}]
+
+\section{Introduction}
+Extreme abstractive news summarisation compresses a full BBC news article into a single journalist-written sentence, demanding cross-document synthesis rather than copying lead text. On a seeded 20,000/1,000/1,000 subset of the official XSum splits (\texttt{SEED=42}), we compare an extractive Lead-1 baseline, a scratch Bidirectional GRU with Luong global attention, and a fine-tuned \texttt{t5-small} Transformer evaluated with beam search (\texttt{no\_repeat\_ngram\_size=3}). Fine-tuned \texttt{t5-small} achieved \textbf{25.46 ROUGE-1}, \textbf{5.97 ROUGE-2}, and \textbf{19.32 ROUGE-L} on all 1,000 test articles, outperforming Lead-1 by +8.59 ROUGE-1 and eliminating n-gram repetition collapse.
+
+\section{Problem Statement}
+Given a BBC article token sequence $X=(x_1,\dots,x_S)$, learn a sequence-to-sequence conditional generator $f:X\mapsto Y=(y_1,\dots,y_T)$ maximizing $P(Y\mid X)$ to produce a concise one-sentence summary $Y$. Performance is measured by corpus-averaged \textbf{ROUGE-1}, \textbf{ROUGE-2}, and \textbf{ROUGE-L (F1)}~\cite{lin2004} alongside average generated length, under extreme ~19$\times$ compression, 82.9\% novel summary bigrams, input truncation, and factual hallucination risk.
+
+\section{Dataset Used}
+We use the \textbf{XSum (Extreme Summarisation)} dataset~\cite{narayan2018} (\texttt{EdinburghNLP/xsum}, \url{https://huggingface.co/datasets/EdinburghNLP/xsum}; MIT metadata licence, BBC News academic research terms), containing 226,711 BBC articles across official train (204,045), validation (11,332), and test (11,334) splits. Using \texttt{SEED=42}, we draw disjoint subsets of \textbf{20,000 train}, \textbf{1,000 validation}, and \textbf{1,000 test} articles directly from the official splits without modification.
+
+\section{Dataset Statistics}
+Table~\ref{tab:c2_stats} reports length percentiles, compression ratio, and abstractiveness across all splits. Articles average 375.0--379.1 words (median 289.5--295.0, 95th percentile 910.2--934.0), whereas single-sentence summaries average 21.0--21.1 words (P95 29.0--30.0), creating a mean compression ratio of 18.3--19.4$\times$. Crucially, \textbf{82.9\%} of test reference bigrams never appear in the article, and \textbf{33.7\%} of test articles exceed 400 words. Figure~\ref{fig:c2_eda} illustrates these distributions.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset statistics for XSum 20k/1k/1k (\texttt{SEED=42}).}
+\label{tab:c2_stats}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Metric} & \textbf{Train (20k)} & \textbf{Val (1k)} & \textbf{Test (1k)} \\
+\midrule
+Article words (mean / med / p95) & 375.0 / 295.0 / 934.0 & 362.6 / 282.5 / 920.2 & 379.1 / 289.5 / 910.2 \\
+Summary words (mean / med / p95) & 21.1 / 21.0 / 30.0 & 21.0 / 21.0 / 29.0 & 21.0 / 21.0 / 29.0 \\
+Mean compression ratio & 19.0$\times$ & 18.3$\times$ & 19.4$\times$ \\
+Novel bigrams in summary (\%) & 82.9\% & 83.1\% & 82.9\% \\
+Articles $>400$ words (\%) & 34.6\% & 31.4\% & 33.7\% \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig1_eda_xsum.png}
+\caption{XSum EDA: (A) 20k train article lengths with 400-token cutoff, (B) summary lengths, and (C) test reference novel bigrams (mean 82.9\%).}
+\label{fig:c2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Supervised seq2seq text generation minimizing padded token cross-entropy loss. We compare: (1)~\textbf{Lead-1} (extracting the article's first sentence), (2)~\textbf{Model~1} (scratch 1-layer Bi-GRU encoder + GRU decoder + Luong general attention~\cite{luong2015} over 8,000-piece SentencePiece BPE fit solely on the 20k train split; articles truncated to 400 tokens, summaries to 40), and (3)~\textbf{Model~2} (fine-tuned \texttt{t5-small}~\cite{raffel2020} with \texttt{"summarize: "} prefix and beam search with \texttt{no\_repeat\_ngram\_size=3}).
+
+\subsection{Data Split Approach}
+Official train/val/test partitions are kept strictly disjoint (20k/1k/1k, \texttt{SEED=42}). SentencePiece BPE and all trainable weights are fitted solely on training data; validation loss controls Model~1 early stopping (\texttt{patience=2}); all models are evaluated once on the same 1,000 test articles.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:c2_params} reports architecture, optimisation, and CPU compute details. Experiments ran on an Intel Core i5-8250U CPU (no local GPU; the notebook automatically uses full 20k training and \texttt{num\_beams=4} when CUDA is present). On CPU, Model~1 trained on 4,000 seeded train articles (5 epochs, 437.3\,s) and \texttt{t5-small} fine-tuned on 400 seeded train articles (2 epochs, 640.5\,s; test decoding 432.4\,s).
+
+\begin{table}[htbp]
+\centering
+\caption{Model architectures, training settings, and hardware.}
+\label{tab:c2_params}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Configuration \& Hyperparameters} \\
+\midrule
+Lead-1 Baseline & Regex first-sentence extractor on all 1,000 test articles \\
+Model 1 (Scratch) & Bi-GRU + Luong Attn ($\text{emb}=64$, $\text{hid}=128$, drop 0.2, 1.35M params); SP-BPE 8k; src 400 / tgt 40; AdamW ($\text{lr}=4\times 10^{-3}$), bs 128, 5 ep (CPU $N=4{,}000$), early stop $p=2$; greedy \\
+Model 2 (\texttt{t5-small}) & Pretrained 60M Transformer; src 256 / tgt 48; AdamW ($\text{lr}=3\times 10^{-4}$, wd 0.01), bs 8, 2 ep (CPU $N=400$); Beam $k=2$, \texttt{no\_repeat\_ngram\_size=3} \\
+Seed \& Hardware & \texttt{SEED=42}; Intel i5-8250U CPU (M1: 437.3\,s; M2: 640.5\,s train) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:c2_results} compares ROUGE-1/2/L (F1), average word length, and repeated bigram rate across all 1,000 test articles. Model~2 (\texttt{t5-small}) dominates across every metric (\textbf{25.46 R-1}, \textbf{5.97 R-2}, \textbf{19.32 R-L}, avg 18.0 words vs.\ 21.0 reference), while Lead-1 reaches 16.87 / 1.68 / 12.45 and CPU-scoped Model~1 collapses to 7.19 / 0.38 / 6.59. Figure~\ref{fig:c2_results} plots Model~1 train/validation loss (7.16 $\to$ 6.83) and test ROUGE comparisons. Table~\ref{tab:c2_examples} shows five qualitative examples.
+
+\begin{table}[htbp]
+\centering
+\caption{Test-set results on 1,000 official XSum articles (best in bold).}
+\label{tab:c2_results}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & \textbf{R-1} & \textbf{R-2} & \textbf{R-L} & \textbf{Avg Len} & \textbf{Rep Bi\%} \\
+\midrule
+Lead-1 Baseline & 16.87 & 1.68 & 12.45 & 21.2 & \textbf{0.2\%} \\
+Model 1: Bi-GRU + Luong (Greedy) & 7.19 & 0.38 & 6.59 & 38.0 & 91.9\% \\
+\textbf{Model 2: \texttt{t5-small} (Beam 2, nr=3)} & \textbf{25.46} & \textbf{5.97} & \textbf{19.32} & 18.0 & 0.4\% \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig2_loss_and_rouge.png}
+\caption{(A) Model~1 cross-entropy loss across 5 epochs and (B) test ROUGE-1/2/L F1 across Lead-1, Model~1, and fine-tuned \texttt{t5-small}.}
+\label{fig:c2_results}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Five qualitative test examples (Model~1 collapsed to repetitive ``A of the...'' on all five; truncated excerpts shown).}
+\label{tab:c2_examples}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{@{}c>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{\#} & \textbf{Human Reference} & \textbf{Model 2 (\texttt{t5-small})} \\
+\midrule
+1 & US imposes sanctions on 13 Venezuelan officials ahead of vote. & Venezuela's president \emph{Donald Maduro} called US sanctions ``illegal...'' \\
+2 & Wales rugby great Gareth Edwards knighted by Duke of Cambridge. & Wales captain Sir Gareth Edwards named in Queen's Birthday Honours. \\
+3 & About 600 runners took part in annual Snowdon mountain race. & Snowdon Race is the \emph{first race of the year} for Welsh mountain race. \\
+4 & Bahraini activist Nabeel Rajab freed after two years in prison. & Rajab was one of several activists arrested after protests in Bahrain. \\
+5 & 11-year-old Afghan migrant speaks about reaching UK from Calais. & A young man in a camp in France said he will do whatever it takes... \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Analysis}
+\textbf{Why Lead-1 Performs Poorly on XSum:} On CNN/DailyMail, news articles follow an inverted-pyramid structure where the opening sentence summarises the story; in XSum, the BBC introductory line was \emph{removed} to serve as the target summary, leaving body text where \textbf{82.9\%} of target bigrams are novel. Consequently, copying the first body sentence yields only 1.68 ROUGE-2 despite matching average length (21.2 vs.\ 21.0 words).
+
+\textbf{Hallucination Audit (20 Model 2 Summaries):} Reading all 20 printed \texttt{t5-small} test summaries against their source articles revealed that \textbf{12 of 20 (60\%)} contain a factual hallucination or entity distortion not supported by the article. Notable errors include: entity blending (\emph{\#1: ``Donald Maduro''} merging Donald Trump and Nicol\'as Maduro), wrong protagonist (\emph{\#10: Jean Moulin} instead of deceased Raymond Aubrac; \emph{\#11:} attributing victim Paula Palmer's quote \emph{``I am numb''} to \emph{``a man who stole jewellery''}), polarity/outcome reversals (\emph{\#12: Mourinho cleared} inverted to \emph{Chelsea accused}; \emph{\#15: ``Australia have won... against Galle''} when Australia lost all out for 161 chasing 268), and fabricated details (\emph{\#13: ``shot in the head by police''} when the artist was unhurt; \emph{\#18: ``arrested... in Madrid''} vs.\ under investigation near Santiago de Compostela). Only 8/20 (\#2, \#4, \#5, \#8, \#14, \#16, \#17, \#19) remained broadly faithful.
+
+\textbf{Truncation Cost \& Model 1 Repetition:} Because 33.7\% of test articles exceed 400 words (and \texttt{t5-small} used 256 tokens on CPU), truncating inputs discards later-paragraph facts (e.g., race attendance or verdict details), raising both information omission and entity hallucination. Meanwhile, Model~1 suffered severe repetition (\textbf{91.9\%} repeated bigrams, outputting \emph{``A of the of the...''} at max length 38 words) because: (i)~unpacked 400-token padding diluted the Bi-GRU final hidden states, (ii)~small capacity (1.35M params) trained only 5 epochs on 4k articles underfit high-entropy abstractive targets (val loss 6.83), and (iii)~unconstrained greedy decoding without \texttt{no\_repeat\_ngram\_size} enters self-reinforcing high-frequency function-word loops. By contrast, \texttt{t5-small}'s pretrained Transformer representations plus \texttt{no\_repeat\_ngram\_size=3} cut repetition to 0.4\%. Main limitations are CPU-scoped fine-tuning subsets and lack of factuality reranking.
+
+\section{Conclusion}
+Fine-tuned \texttt{t5-small} with trigram blocking achieved 25.46 ROUGE-1 and 19.32 ROUGE-L on XSum, beating Lead-1 (16.87 R-1) and avoiding the 91.9\% bigram repetition collapse observed in our CPU-trained scratch Bi-GRU. However, 12/20 audited Model~2 outputs contained factual hallucinations, underscoring that ROUGE alone misses faithfulness. Future work should fine-tune \texttt{t5-small} or \texttt{bart-base} on all 20k articles on GPU with packed encoders and faithfulness-aware reranking.
+
+\section*{AI Use Disclosure}
+I used Antigravity (powered by Google Gemini) for writing boilerplate PyTorch/Hugging Face training scripts, ROUGE/plotting utilities, and LaTeX report formatting. The following parts were generated or substantially assisted by AI: notebook code cells in \texttt{C2\_notebook.ipynb} and LaTeX report drafting/formatting. I verified this content by executing \texttt{C2\_notebook.ipynb} top-to-bottom on real XSum splits, reading all 20 Model~2 summaries for hallucination, and checking every metric against the saved outputs. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{narayan2018} S.~Narayan, S.~B.~Cohen, and M.~Lapata, ``Don't Give Me the Details, Just the Summary! Topic-Aware CNNs for Extreme Summarization,'' \emph{EMNLP}, pp.~1797--1807, 2018. \url{https://huggingface.co/datasets/EdinburghNLP/xsum}
+\bibitem{raffel2020} C.~Raffel et al., ``Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer,'' \emph{JMLR}, vol.~21, 2020.
+\bibitem{luong2015} M.-T.~Luong, H.~Pham, and C.~D.~Manning, ``Effective Approaches to Attention-based Neural Machine Translation,'' \emph{EMNLP}, 2015.
+\bibitem{lin2004} C.-Y.~Lin, ``ROUGE: A Package for Automatic Evaluation of Summaries,'' \emph{ACL Workshop}, 2004.
+\end{thebibliography}
+
+\end{document}
