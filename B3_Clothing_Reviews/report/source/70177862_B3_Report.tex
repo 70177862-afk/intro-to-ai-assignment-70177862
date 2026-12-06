@@ -1,0 +1,173 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,left=14.5mm,right=14.5mm,top=13.5mm,bottom=16.5mm]{geometry}
+\setlength{\columnsep}{6mm}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{lmodern}
+\else
+  \usepackage{fontspec}
+\fi
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{microtype}
+
+\captionsetup{font=footnotesize,labelfont=bf,skip=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.2pt}
+\setlength{\textfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6pt plus 2pt minus 2pt}
+\renewcommand{\arraystretch}{1.12}
+
+\titleformat{\section}{\normalfont\fontsize{10.5}{12.5}\selectfont\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\fontsize{9.8}{11.5}\selectfont\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt plus 1.5pt minus 1pt}{2.5pt plus 0.5pt}
+\titlespacing*{\subsection}{0pt}{4.5pt plus 1pt minus 0.5pt}{1.5pt plus 0.5pt}
+
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\scshape\footnotesize The University of Lahore \textbullet\ Department of Intelligent Systems \textbullet\ AI-101 Introduction to Artificial Intelligence}\\[3pt]
+    {\Large\bfseries Task B3: Predicting Star Ratings of E-Commerce Clothing Reviews}\\[4pt]
+    {\small Ahmad \quad|\quad Roll No.\ 70177862 \quad|\quad Section [SECTION]}\\[2pt]
+    {\scriptsize Repository: \texttt{https://github.com/[USERNAME]/AI101-ML-Assignment-70177862} \enspace|\enspace Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{3pt}\hrule\vspace{7pt}
+}]
+
+
+\section{Introduction}
+E-commerce clothing platforms rely on star ratings to surface sizing defects and guide shoppers, yet raw review text often reflects nuanced customer sentiment beyond a single number. In this study, we predict 1--5 star ratings on the Women's E-Commerce Clothing Reviews dataset using merged titles, reviews, and metadata while strictly omitting \texttt{Recommended IND} to prevent leakage. Balanced Linear SVM achieved 0.4804 macro-F1 (0.6535 accuracy, 0.4324 ordinal MAE) on 5 classes and jumped to 0.6443 macro-F1 (0.8381 accuracy) under a 3-class sentiment re-framing.
+
+\section{Problem Statement}
+Given a review record $\mathbf{x} = (\mathbf{x}_{\text{struct}}, \mathbf{x}_{\text{text}})$ comprising reviewer age, $\ln(1+\text{Positive Feedback Count})$, text length, product taxonomy (\texttt{Division}, \texttt{Department}, \texttt{Class}), and merged \texttt{Title + Review Text}, learn an ordinal classifier $f:\mathbf{x}\mapsto y\in\{1,2,3,4,5\}$. Because 5-star reviews comprise 55.39\% of records, primary evaluation uses \textbf{macro-F1}, complemented by accuracy, weighted-F1, per-class recall, and ordinal MAE ($\frac{1}{N}\sum |\hat{y}_i - y_i|$). \textbf{Leakage Rule:} \texttt{Recommended IND} is strictly excluded because the customer records it simultaneously with the rating, making it unavailable when predicting a rating from review content alone.
+
+\section{Dataset Used}
+We use the Women's E-Commerce Clothing Reviews dataset (23,486 raw rows $\times$ 11 columns, Kaggle \texttt{nicapotato/womens-ecommerce-clothing-reviews}, CC0 Public Domain)~\cite{nicapotato2018,pedregosa2011}. Dropping 845 rows with empty \texttt{Review Text} left \textbf{22,641 cleaned reviews}. We filled missing titles (3,810) with empty strings, merged \texttt{Title} and \texttt{Review Text}, replaced 13 missing department labels with \texttt{"Missing"}, and removed \texttt{Unnamed: 0}, \texttt{Clothing ID}, and \texttt{Recommended IND}.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b3_stats} summarises the cleaned dataset, text lengths, train vocabulary, and split sizes. Ratings skew strongly upward (55.39\% 5-star vs.\ 3.63\% 1-star), reviewer age averages 43.3 years (range 18--99), and Trend items score lowest (mean 3.84) vs.\ Bottoms (4.28). Figure~\ref{fig:b3_eda} illustrates these distributions.
+
+\begin{table}[htbp]
+\centering
+\caption{Dataset statistics for Task B3.}
+\label{tab:b3_stats}
+\footnotesize
+\begin{tabularx}{\columnwidth}{@{}>{\raggedright\arraybackslash}Xr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Samples (raw / cleaned) & 23,486 / 22,641 (845 dropped) \\
+Features (num. / cat. / text) & 4 / 3 / 1 merged text \\
+Target classes (1--5 stars) & 821 / 1,549 / 2,823 / 4,908 / 12,540 \\
+Train words (mean / med. / p95) & 63.1 / 62.0 / 105.0 \\
+Train unigrams / TF-IDF cap & 12,640 / 20,000 (1--2 grams) \\
+Train / val / test (70/15/15) & 15,848 / 3,396 / 3,397 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\columnwidth]{../../figures/fig1_eda_overview.png}
+\caption{EDA overview: (a) skewed 1--5 star distribution, (b) review length per rating, (c) reviewer age distribution, and (d) mean rating by department.}
+\label{fig:b3_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We solve supervised 5-class ordinal classification comparing Multinomial Logistic Regression, Linear SVM (\texttt{LinearSVC}), and LightGBM, each evaluated with \texttt{class\_weight=None} and \texttt{class\_weight='balanced'}. Inside \texttt{ColumnTransformer}, numeric inputs use median imputation and \texttt{StandardScaler}, categoricals use \texttt{OneHotEncoder}, and merged text uses 20k uni/bi-gram \texttt{TfidfVectorizer} (sublinear TF, $\text{min\_df}=2$). We also run the mandatory ablation (\texttt{Structured-Only}, \texttt{Text-Only}, \texttt{Combined}) and a 3-class re-framing (\texttt{Neg 1--2}, \texttt{Neu 3}, \texttt{Pos 4--5}).
+
+\subsection{Data Split Approach}
+We performed a stratified 70/15/15 split (\texttt{random\_state=42}) into 15,848 training, 3,396 validation, and 3,397 test reviews. All transformers were fitted strictly on the training split. Hyperparameters were selected by validation macro-F1; the test set was evaluated once.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:b3_params} reports the validation search spaces and chosen hyperparameters.
+
+\begin{table}[htbp]
+\centering
+\caption{Hyperparameter grids and validation selections.}
+\label{tab:b3_params}
+\scriptsize
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Search space} & \textbf{Selected} \\
+\midrule
+Log.\ Reg.\ (None / Bal.) & $C\in\{0.5,1,3,10\}$ & $C=10.0$ / $C=1.0$ \\
+Linear SVM (None / Bal.) & $C\in\{0.1,0.5,1,2\}$ & $C=2.0$ / $C=0.1$ \\
+LightGBM (None / Bal.) & $\text{trees}\in\{150,250\}$, $\text{lr}=0.1$ & $250$ / $150$ trees \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b3_results} compares all six 5-class models, the modality ablation on Linear SVM (Balanced), and the 3-class re-framing. On 5 classes, \textbf{Linear SVM (Balanced)} won validation macro-F1 (0.4933), yielding test accuracy 0.6535, macro-F1 0.4804, and lowest ordinal MAE (0.4324 stars); per-class recalls (1--5 stars) were 0.4634, 0.3319, 0.4292, 0.3392, and 0.8793 (Log.\ Reg.\ Balanced reached 0.4870 test macro-F1). Figure~\ref{fig:b3_results} displays the $5\times5$ and $3\times3$ confusion matrices alongside the modality ablation.
+
+\begin{table}[htbp]
+\centering
+\caption{Test-set comparison, modality ablation, and 3-class re-framing ($N=3,397$).}
+\label{tab:b3_results}
+\scriptsize
+\setlength{\tabcolsep}{2.3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model / Ablation} & \textbf{Acc.} & \textbf{M-F1} & \textbf{W-F1} & \textbf{Ord.\ MAE} \\
+\midrule
+Log.\ Reg.\ (None) & 0.6456 & 0.4473 & 0.6302 & 0.4404 \\
+Log.\ Reg.\ (Balanced) & 0.6329 & \textbf{0.4870} & 0.6432 & 0.4522 \\
+Linear SVM (None) & 0.6335 & 0.4309 & 0.6167 & 0.4681 \\
+\textbf{Linear SVM (Balanced)} & \textbf{0.6535} & 0.4804 & \textbf{0.6433} & \textbf{0.4324} \\
+LightGBM (None) & 0.6414 & 0.4365 & 0.6189 & 0.4480 \\
+LightGBM (Balanced) & 0.6344 & 0.4857 & 0.6377 & 0.4427 \\
+\midrule
+Ablation: Structured Only & 0.5057 & 0.2092 & 0.4311 & 0.8811 \\
+Ablation: Text Only & \textbf{0.6597} & \textbf{0.4867} & \textbf{0.6490} & \textbf{0.4233} \\
+\midrule
+3-Class (Neg/Neu/Pos) & \textbf{0.8381} & \textbf{0.6443} & \textbf{0.8332} & --- \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\columnwidth]{../../figures/fig2_results_overview.png}
+\caption{Test evaluation: (a) 5-class confusion matrix (Linear SVM Balanced), (b) structured vs.\ text vs.\ combined ablation, and (c) 3-class confusion matrix.}
+\label{fig:b3_results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Adjacent Confusion \& Label Ambiguity:} Of 1,177 test errors, \textbf{949 (80.6\%)} are off-by-1 adjacent mistakes: \textbf{4$\leftrightarrow$5} accounts for 495 errors (323 true 4$\star$ predicted as 5$\star$, 172 vice versa), followed by 3$\leftrightarrow$4 (202) and 2$\leftrightarrow$3 (182). This reflects intrinsic \emph{label ambiguity} rather than pure modelling failure: customers frequently write unconditionally positive praise while assigning 4 instead of 5 stars.
+
+\textbf{Do Structured Features Add Value Beyond Text?} Structured-Only performs poorly (0.2092 macro-F1, 0.8811 MAE), and adding structured features to TF-IDF actually lowered Linear SVM performance slightly (Text-Only macro-F1 0.4867, MAE 0.4233 vs.\ Combined 0.4804, MAE 0.4324). Reviewer age, length, and department carry negligible sentiment signal beyond the review words themselves.
+
+\textbf{Business Value of 3-Class Framing \& Error Examples:} Collapsing into Negative (1--2), Neutral (3), and Positive (4--5) boosts accuracy to \textbf{0.8381} (+18.46 pp) and macro-F1 to \textbf{0.6443} (+16.39 pp; Positive F1 $=0.9353$), making it far more reliable for business customer-support routing. Three concrete test errors illustrate these limits: (1)~idx~13274 (True 4$\star$, Pred 5$\star$, \emph{``love this dress!''}): enthusiastic praise (\emph{``perfect for me\dots comfortable''}) reflects subjective 4-vs-5 scoring; (2)~idx~1046 (True 3$\star$, Pred 2$\star$, \emph{``wanted to love this shirt''}): mixed critique of wrinkling and boxy fit sits right on the 2--3 boundary; (3)~idx~8386 (True 5$\star$, Pred 1$\star$, \emph{``Forget-me-not!''}): idiom and negative-sounding out-of-context words (\emph{``windy day''}, \emph{``detached''}) misled bag-of-words n-grams despite positive intent (\emph{``unsung hero''}). Key limitations are linear n-gram insensitivity to sarcasm/idioms and inherent ordinal rating subjectivity.
+
+\section{Conclusion}
+Balanced linear models on TF-IDF text reached 0.480--0.487 macro-F1 on 5-star prediction while omitting \texttt{Recommended IND} leakage, and structured metadata added no gain beyond text alone. Over 80\% of errors were off-by-1 adjacent ambiguities, explaining why 3-class sentiment re-framing raised macro-F1 to 0.6443 and accuracy to 83.81\%. Future work should fine-tune pretrained transformers or ordinal regression heads to handle idiomatic language.
+
+\section*{AI Use Disclosure}
+I used Antigravity (powered by Google Gemini) for writing boilerplate code, plotting scripts, and report drafting. The following parts were generated or substantially assisted by AI: notebook code cells in \texttt{B3\_notebook.ipynb} and LaTeX report drafting/formatting. I verified this content by executing the notebook top-to-bottom on the real Kaggle dataset and checking every number and plot against the saved outputs. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{nicapotato2018} nicapotato, ``Women's E-Commerce Clothing Reviews,'' Kaggle, 2018. \url{https://www.kaggle.com/datasets/nicapotato/womens-ecommerce-clothing-reviews}
+\bibitem{pedregosa2011} F.~Pedregosa et al., ``Scikit-learn: Machine learning in Python,'' \emph{JMLR}, vol.~12, pp.~2825--2830, 2011.
+\end{thebibliography}
+
+\end{document}
